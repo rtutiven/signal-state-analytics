@@ -112,6 +112,7 @@ signal-state-analytics/
 │   ├── config.py             # asset universes, pair partners, default settings
 │   ├── data.py               # Yahoo Finance download, CSV cache, offline demo data
 │   ├── regime.py             # walk-forward Gaussian HMM + forward filter
+│   ├── warmstart.py          # reuses finished walk-forward blocks so refreshes are fast
 │   ├── strategies.py         # momentum, mean reversion, pairs trading
 │   ├── backtest.py           # regime router, vol targeting, costs, benchmarks
 │   ├── metrics.py            # Sharpe, Sortino, drawdown, Calmar...
@@ -119,6 +120,7 @@ signal-state-analytics/
 │   ├── paper.py              # persistent paper-trading account
 │   ├── charts.py             # Plotly figures
 │   └── __main__.py           # command-line interface
+├── snapshot/                 # saved regime blocks so the hosted demo loads in seconds
 └── tests/test_system.py      # look-ahead, execution timing, costs, sizing, paper account
 ```
 
@@ -132,6 +134,9 @@ signal-state-analytics/
    which uses only past and present observations. A short exponential average of the filtered
    probabilities reduces regime flip-flopping. On simulated data with known regimes, out-of-sample
    accuracy is about 65% (chance is 33%).
+   Finished blocks never change once their quarter is over, so they're saved and reused
+   (`snapshot/`, `data_cache/`); a daily refresh only refits the newest block. A test checks that
+   this gives exactly the same regimes as retraining from scratch.
 4. **Routing.** Regime probabilities × allocation table, or the adaptive allocation learned from past
    regimes (risk-adjusted return of each strategy on earlier days in each regime).
 5. **Sizing.** Each strategy targets 15% annualized volatility from trailing 20-day realized

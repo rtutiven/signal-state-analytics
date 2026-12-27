@@ -29,6 +29,7 @@ class BacktestResult:
     returns: pd.DataFrame         # daily returns: Regime Portfolio, each strategy, benchmarks
     metrics: pd.DataFrame
     trades: pd.DataFrame = field(default_factory=pd.DataFrame)
+    raw_regimes: pd.DataFrame = field(default_factory=pd.DataFrame)  # for warm starts
 
 
 def regime_weights(regimes: pd.DataFrame, allocation: dict, soft: bool) -> pd.DataFrame:
@@ -115,7 +116,8 @@ def _trade_log(exposures: pd.DataFrame, prices: pd.Series, threshold: float = 0.
 
 
 def run_backtest(s: Settings, prices: pd.DataFrame | None = None,
-                 data_source: str | None = None) -> BacktestResult:
+                 data_source: str | None = None,
+                 warm_regimes: pd.DataFrame | None = None) -> BacktestResult:
     if prices is None:
         prices, data_source = load_prices(s.ticker, s.pair_ticker, s.start, s.end,
                                           crypto=s.asset_class == "Crypto")
@@ -125,7 +127,7 @@ def run_backtest(s: Settings, prices: pd.DataFrame | None = None,
     detector = RegimeDetector(n_states=s.n_states, train_window=s.train_window,
                               refit_every=s.refit_every, min_train=s.min_train,
                               periods_per_year=ppy)
-    regimes = detector.run(a)
+    regimes = detector.run(a, warm=warm_regimes)
     idx = regimes.index
 
     sigs = strategies.run_all(prices, s.ticker, s.pair_ticker, s)
@@ -177,7 +179,7 @@ def run_backtest(s: Settings, prices: pd.DataFrame | None = None,
         settings=s, prices=prices, data_source=data_source or "provided",
         regimes=regimes, regime_summary=detector.summary, signals=sigs,
         weights=weights, exposures=exp, returns=rets, metrics=table,
-        trades=_trade_log(exp, a),
+        trades=_trade_log(exp, a), raw_regimes=detector.raw,
     )
 
 

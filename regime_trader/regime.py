@@ -112,8 +112,14 @@ class RegimeDetector:
             raise RuntimeError("HMM failed to fit")
         return best
 
-    def run(self, close: pd.Series) -> pd.DataFrame:
+    def run(self, close: pd.Series, warm: pd.DataFrame | None = None) -> pd.DataFrame:
         """Walk-forward regime probabilities.
+
+        ``warm`` (optional) holds raw probabilities from an earlier run. Any
+        finished block whose dates are all in it is copied instead of refit, so
+        a daily refresh only retrains the newest block. Walk-forward blocks never
+        change once complete (each model only sees data before its block), so
+        this gives the same answer as a cold run, just much faster.
 
         Returns a DataFrame indexed by date with columns P(Bull), P(Base), P(Bear),
         ``regime`` (most likely label) and ``confidence``. Days before the first
@@ -128,10 +134,20 @@ class RegimeDetector:
 
         values = feats[FEATURES].values
         probs = np.full((n, len(names)), np.nan)
+        cols = [f"P({r})" for r in names]
+        if warm is not None:
+            warm = warm.reindex(columns=cols).dropna()
+        model = labels = mu = sd = None
 
         start = self.min_train
         while start < n:
             end = min(start + self.refit_every, n)
+            if warm is not None and end < n:
+                block = feats.index[start:end]
+                if block.isin(warm.index).all():
+                    probs[start:end] = warm.loc[block, cols].values
+                    start = end
+                    continue
             lo = max(0, start - self.train_window)
             train = values[lo:start]
             mu, sd = train.mean(0), train.std(0) + 1e-12
@@ -148,8 +164,8 @@ class RegimeDetector:
 
         self.summary = self._summarize(model, labels, mu, sd, names)
 
-        cols = [f"P({r})" for r in names]
         raw = pd.DataFrame(probs, index=feats.index, columns=cols).dropna()
+        self.raw = raw  # unsmoothed probabilities, saved for warm starts
         # HMM filtered probabilities are usually near 0 or 1 day to day. A short
         # exponential average (still causal: it only looks backward) turns them
         # into a steadier "how consistently has the model seen this regime" score

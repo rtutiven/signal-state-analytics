@@ -208,3 +208,15 @@ def test_quote_falls_back_to_last_close(monkeypatch):
     q = live.quote("X", daily)
     assert q["source"] == "last close" and q["price"] == 102.0
     assert q["change"] == pytest.approx(0.02)
+
+
+def test_warm_start_matches_cold_run(prices):
+    """Reusing saved blocks from a shorter history must give the same regimes as
+    retraining everything, so the fast path can't change any result."""
+    a = prices["A"]
+    full = RegimeDetector(**FAST).run(a)
+    earlier = RegimeDetector(**FAST)
+    earlier.run(a.iloc[:-80])
+    warm = RegimeDetector(**FAST).run(a, warm=earlier.raw)
+    cols = [c for c in full.columns if c.startswith("P(")]
+    assert np.allclose(full[cols].values, warm[cols].values, atol=1e-9)

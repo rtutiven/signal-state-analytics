@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from regime_trader import charts, live, recommend
+from regime_trader import charts, live, recommend, warmstart
 from regime_trader.backtest import STRATS, regime_performance, run_backtest
 from regime_trader.config import (DEFAULT_ALLOCATION, REGIME_COLORS, UNIVERSES, Settings,
                                   asset_class_of, default_pair)
@@ -193,7 +193,10 @@ def cached_backtest(params: tuple, allocation: tuple, day: str):
     """``day`` is part of the cache key, so prices and the model refresh once per day."""
     kw = dict(params)
     kw["allocation"] = {r: dict(v) for r, v in allocation}
-    return run_backtest(Settings(**kw))
+    s = Settings(**kw)
+    res = run_backtest(s, warm_regimes=warmstart.load(s))
+    warmstart.save(s, res.raw_regimes)
+    return res
 
 
 @st.cache_data(ttl=25, show_spinner=False)
